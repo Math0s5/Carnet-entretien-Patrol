@@ -33,7 +33,8 @@ const AIDE_HTML = `
 <h3>Pour commencer</h3>
 <ol>
 <li>À l’accueil, ajoute la photo de ton Patrol et saisis le kilométrage.</li>
-<li>Dans <b>Entretiens</b>, touche « Ajouter depuis les exemples ». Ouvre ensuite chaque entretien pour indiquer la dernière fois qu’il a été fait et corriger l’intervalle.</li>
+<li>Dans <b>Entretiens</b>, touche « Appliquer les valeurs Nissan » et choisis une utilisation normale ou intensive. Ouvre ensuite chaque entretien pour indiquer la dernière fois qu’il a été fait.</li>
+<li>Dans <b>Entretiens</b>, active aussi les notifications.</li>
 <li>Avec <b>Ajouter</b>, enregistre tes interventions déjà faites, puis les suivantes au fur et à mesure.</li>
 </ol>
 <h3>Exemple : une vidange à 185 000 km</h3>
@@ -43,6 +44,8 @@ const AIDE_HTML = `
 <li>Ajoute la photo de la facture et coche « Vidange moteur » et « Filtre à huile » dans les entretiens réalisés.</li>
 <li>Enregistre. La prochaine vidange est recalculée. Touche « Compte rendu PDF » pour le partager, l’imprimer ou le conserver.</li>
 </ol>
+<h3>Le gasoil</h3>
+<p>Dans <b>Gasoil</b>, touche « Ajouter un plein ». Remplis deux cases parmi litres, total et prix au litre : la troisième se calcule. Note aussi le kilométrage : il met à jour tes échéances d’entretien. La consommation s’affiche après deux pleins complets.</p>
 <h3>Les couleurs</h3>
 <ul>
 <li><b>Vert :</b> entretien à jour.</li>
@@ -50,8 +53,13 @@ const AIDE_HTML = `
 <li><b>Rouge :</b> échéance dépassée.</li>
 <li><b>Gris :</b> il manque une information pour calculer.</li>
 </ul>
-<p>Les couleurs se mettent à jour quand tu ouvres le carnet, il n’envoie pas de notification. Pour être prévenu à une date, ouvre l’entretien et touche « Mettre au calendrier ». Pense à saisir ton kilométrage de temps en temps.</p>
-<p class="attention">Les intervalles proposés sont des exemples, <b>pas des préconisations Nissan</b>. Confirme-les avec la documentation de ton véhicule et de ton moteur RD28.</p>
+<h3>Être prévenu</h3>
+<ul>
+<li><b>Notifications :</b> elles arrivent quand tu notes un plein ou un kilométrage qui approche d’une échéance, ou quand tu ouvres le carnet. Le nombre d’entretiens à prévoir s’affiche sur l’icône si le téléphone le permet. Il faut iOS 16.4 ou plus récent et le carnet installé sur l’écran d’accueil.</li>
+<li><b>Calendrier :</b> « Rappels dans mon calendrier » te prévient même carnet fermé, 7 jours avant et le jour même. Pour les échéances en km, la date est estimée d’après ton rythme.</li>
+</ul>
+<p>Le carnet ne connaît pas ton compteur : c’est ta saisie du kilométrage qui déclenche l’alerte.</p>
+<p class="attention">Les intervalles Nissan viennent du manuel d’atelier Patrol GR Y61 de 1998 (réf. SM8E-0Y61E0E, section MA), pour moins de 30 000 km par an. Compare-les à ton carnet d’origine si tu l’as, et rapproche-les si tu roules souvent dans la boue, l’eau ou la poussière.</p>
 
 <h2>5. Sauvegarder et restaurer</h2>
 <p>Tout est enregistré sur l’appareil que tu utilises. <b>Le téléphone et l’ordinateur ne se synchronisent pas automatiquement.</b> Un appareil perdu sans sauvegarde, ce sont des données perdues.</p>

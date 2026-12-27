@@ -176,6 +176,12 @@ async function pdfGlobal() {
       { styles: { font: 'helvetica', fontSize: 8.8, cellPadding: 1.9, textColor: ENCRE, lineColor: [218, 218, 218], lineWidth: { bottom: 0.2 }, overflow: 'linebreak' },
         columnStyles: { 0: { cellWidth: 21 }, 1: { cellWidth: 24 }, 2: { cellWidth: 53 }, 4: { cellWidth: 25, halign: 'right' } }, didParseCell: h => { if (h.section === 'head' && h.column.index === 4) h.cell.styles.halign = 'right'; } });
   }
+  if (ETAT.pleins.length) {
+    const g = bilanCarburant(ETAT);
+    r.titre('Gasoil');
+    r.fiche([['Total dépensé', fmtEuro(g.total)], ['Litres', fmtDec(g.litres, 0) + ' L'], ['Consommation moyenne', g.moyenne ? fmtConso(g.moyenne) : ''], ['Coût aux 100 km', g.pour100 ? fmtEuro(g.pour100) : '']]);
+    r.table(['Année', 'Pleins', 'Montant'], Object.keys(g.annees).sort().map(a => [a, String(ETAT.pleins.filter(p => p.date.startsWith(a)).length), fmtEuro(g.annees[a])]), droite(2));
+  }
   const suivi = analyserTout(ETAT).filter(a => a.statut !== 'fait' && a.statut !== 'inconnu');
   if (suivi.length) {
     r.titre('Entretiens à prévoir');
@@ -238,14 +244,4 @@ async function imprimerPret(blob) {
   /* Nettoyage différé : sur iPhone, print() rend la main avant la fin de l'impression. */
   zone.dataset.lot = urls[0];
   setTimeout(() => { if (zone.dataset.lot === urls[0]) zone.innerHTML = ''; urls.forEach(u => URL.revokeObjectURL(u)); }, 180000);
-}
-
-/* Rappel de date à mettre dans le calendrier du téléphone. */
-function icsEntretien(a) {
-  const j = s => s.replace(/-/g, ''), t = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\n/g, '\\n');
-  const lendemain = versDate(a.echeanceDate); lendemain.setDate(lendemain.getDate() + 1);
-  const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Carnet Patrol//FR', 'BEGIN:VEVENT', `UID:${a.e.id}@carnet-patrol`,
-    'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;VALUE=DATE:' + j(a.echeanceDate), 'DTEND;VALUE=DATE:' + j(isoDate(lendemain)),
-    'SUMMARY:' + t(`${nomVehicule(ETAT.vehicule)} : ${a.e.nom}`), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + t(a.e.nom), 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
-  return new Blob([l.join('\r\n')], { type: 'text/calendar' });
 }

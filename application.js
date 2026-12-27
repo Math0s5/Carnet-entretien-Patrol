@@ -91,6 +91,7 @@ function rendre(garder = false) {
     case 'historique': html = ecranHistorique(); break;
     case 'entretiens': html = ecranEntretiens(); break;
     case 'entretien': html = ecranFormEntretien(r[1]); break;
+    case 'gasoil': ordrePlein = ['prixLitre', 'total', 'litres']; html = r[1] ? ecranFormPlein(r[1]) : ecranGasoil(); break;
     case 'documents': html = ecranDocuments(); break;
     case 'document': html = ecranDocument(r[1]); break;
     case 'depenses': html = ecranDepenses(); break;
@@ -114,6 +115,7 @@ function rendre(garder = false) {
   apresAffichage();
 }
 async function apresAffichage() {
+  const mois = $('.mois'); if (mois) mois.scrollLeft = mois.scrollWidth;   // le mois en cours est visible
   for (const img of contenu.querySelectorAll('img[data-photo]')) {
     const b = await BD.blob(img.dataset.photo).catch(() => null);
     if (b && img.isConnected) { const u = URL.createObjectURL(b); urlsOuvertes.push(u); img.src = u; }
@@ -214,6 +216,7 @@ async function enregistrerEntretien(form) {
   for (const k of ['tousLesKm', 'tousLesMois', 'dernierKm', 'echeanceKm', 'alerteKm', 'alerteJours']) {
     e[k] = lireKm(t(k)); if (Number.isNaN(e[k])) return signaler(form, k, 'Saisis un nombre entier.');
   }
+  if (ancien && (ancien.tousLesKm !== e.tousLesKm || ancien.tousLesMois !== e.tousLesMois)) e.source = null;
   if (e.mode === 'unique' ? e.echeanceKm == null && !e.echeanceDate : !e.tousLesKm && !e.tousLesMois) return signaler(form, e.mode === 'unique' ? 'echeanceKm' : 'tousLesKm', 'Indique au moins un kilométrage ou une durée.');
   if (e.tousLesMois > 600) return signaler(form, 'tousLesMois', 'Cette durée est trop longue.');
   if (e.derniereDate && e.derniereDate > aujourdhui()) return signaler(form, 'derniereDate', 'La dernière réalisation est dans le futur.');
@@ -239,9 +242,15 @@ async function enregistrerKm(form) {
   const c = $('.compteur', contenu);
   if (c) { c.outerHTML = compteur(kmActuel(ETAT), avant || 0); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.tambour > span').forEach(s => { s.style.transform = `translateY(-${s.dataset.vers}0%)`; }))); }
 }
+/* Applique les intervalles du manuel Nissan : ajoute les entretiens absents, corrige les autres après accord. */
+const suiviNomme = nom => ETAT.entretiens.find(e => e.mode !== 'unique' && sansAccent(e.nom) === sansAccent(nom));
+const fmtIntervalle = (km, mois) => [km && fmtKm(km), mois && mois + '\u00a0mois'].filter(Boolean).join(' ou ');
 function fenetreExemples() {
-  const deja = new Set(ETAT.entretiens.map(e => sansAccent(e.nom))), l = EXEMPLES_ENTRETIENS.map((e, n) => [e, n]).filter(([e]) => !deja.has(sansAccent(e.nom)));
-  ouvrirFenetre(`<h2>Exemples d’entretiens</h2>${l.length ? `<p class="note">Ces intervalles sont des valeurs de départ, pas des préconisations constructeur. Tu pourras tous les modifier.</p><form id="form-exemples"><div class="coches">${l.map(([e, n]) => `<label><input type="checkbox" name="ex" value="${n}" checked><span>${e.nom}<small>${fmtKm(e.tousLesKm)} ou ${e.tousLesMois} mois, à confirmer</small></span></label>`).join('')}</div><div class="pile collante"><button class="btn principal" type="submit">Ajouter la sélection</button><button type="button" class="btn discret" data-action="fermer">Annuler</button></div></form>` : `<p>Tous les exemples sont déjà dans ta liste.</p><div class="pile"><button type="button" class="btn" data-action="fermer">Fermer</button></div>`}`);
+  ouvrirFenetre(`<h2>Valeurs Nissan</h2><p class="note">Manuel d’atelier Patrol Y61 de 1998, pour moins de 30 000 km par an.</p><form id="form-exemples">
+    <fieldset class="champ choix"><legend>Mon utilisation</legend><label><input type="radio" name="usage" value="normal" checked><span>Normale</span></label><label><input type="radio" name="usage" value="intensif"><span>Intensive</span></label></fieldset>
+    <p class="note">Intensive : poussière, boue, eau, remorque ou petits trajets répétés.</p>
+    <div class="coches">${ENTRETIENS_NISSAN.map((x, n) => { const e = suiviNomme(x.nom), i = x.intensif || x.normal; return `<label><input type="checkbox" name="ex" value="${n}" checked><span>${x.nom}<small class="v-normal">${fmtIntervalle(...x.normal)}</small><small class="v-intensif">${fmtIntervalle(...i)}</small>${e ? `<small>Remplace ton réglage : ${fmtIntervalle(e.tousLesKm, e.tousLesMois)}</small>` : ''}${x.note ? `<small>${x.note}</small>` : ''}</span></label>`; }).join('')}</div>
+    <div class="pile collante"><button class="btn principal" type="submit">Appliquer la sélection</button><button type="button" class="btn discret" data-action="fermer">Annuler</button></div></form>`);
 }
 function fenetreClasser(d) {
   ouvrirFenetre(`<h2>Classement du document</h2><form id="form-classer" data-id="${esc(d.id)}">${champ('nom', 'Nom', d.nom)}<label class="champ">Type<select name="genre">${TYPES_DOC.map(t => `<option value="${t.id}"${t.id === d.genre ? ' selected' : ''}>${t.nom}</option>`).join('')}</select></label><label class="champ">Intervention<select name="interventionId"><option value="">Aucune (document général)</option>${triRecent(ETAT.interventions).map(i => `<option value="${esc(i.id)}"${i.id === d.interventionId ? ' selected' : ''}>${fmtDate(i.date)} ${esc(i.titre)}</option>`).join('')}</select></label><div class="pile"><button class="btn principal" type="submit">Enregistrer</button><button type="button" class="btn discret" data-action="fermer">Annuler</button></div></form>`);
@@ -279,13 +288,17 @@ const ACTIONS = {
     await supprimer({ interventions: [i.id], docs: docs.map(d => d.id) }, { mettre: { interventions: [i], docs }, fichiers }, 'Intervention supprimée.', '#/historique');
   },
   'supprimer-entretien': async b => { const e = ETAT.entretiens.find(x => x.id === b.dataset.id); if (await confirmer('Supprimer ce suivi ?', `« ${esc(e.nom)} » ne sera plus suivi. Les interventions déjà faites restent dans l’historique.`, 'Supprimer')) await supprimer({ entretiens: [e.id] }, { mettre: { entretiens: [e] } }, 'Entretien supprimé.', '#/entretiens'); },
+  'supprimer-plein': async b => { const p = ETAT.pleins.find(x => x.id === b.dataset.id); if (await confirmer('Supprimer ce plein ?', `${fmtEuro(p.total)} le ${fmtDate(p.date)}.`, 'Supprimer')) await supprimer({ pleins: [p.id] }, { mettre: { pleins: [p] } }, 'Plein supprimé.', '#/gasoil'); },
+  'activer-notifs': async () => { const p = await Notification.requestPermission(); rendre(true); if (p === 'granted') { await notifier('Notifications activées', 'Tu seras prévenu ici quand un entretien approche.'); setTimeout(() => verifierAlertes().catch(console.warn), 4000); } },
+  'tester-notif': () => notifier('Essai du Carnet Patrol', 'Les notifications fonctionnent sur cet appareil.'),
+  'calendrier-tout': () => proposerCalendrier(analyserTout(ETAT).filter(a => a.statut !== 'fait'), 'rappels-patrol.ics'),
   'supprimer-km': async b => { const r = ETAT.km.find(x => x.id === b.dataset.id); if (await confirmer('Supprimer ce relevé ?', `${fmtKm(r.km)} le ${fmtDate(r.date)}.`, 'Supprimer')) await supprimer({ km: [r.id] }, { mettre: { km: [r] } }, 'Relevé supprimé.'); },
   'supprimer-doc': async b => { const d = ETAT.docs.find(x => x.id === b.dataset.id); if (!await confirmer('Supprimer ce document ?', esc(d.nom), 'Supprimer')) return; const fichiers = await contenus([d]); await supprimer({ docs: [d.id] }, { mettre: { docs: [d] }, fichiers }, 'Document supprimé.', ETAT.interventions.some(i => i.id === d.interventionId) ? '#/intervention/' + d.interventionId : '#/documents'); },
   'classer-doc': b => fenetreClasser(ETAT.docs.find(x => x.id === b.dataset.id)),
   'partager-doc': async b => { const d = ETAT.docs.find(x => x.id === b.dataset.id); await partager(await BD.blob(d.id), d.nom); },
   'telecharger-doc': async b => { const d = ETAT.docs.find(x => x.id === b.dataset.id); telecharger(await BD.blob(d.id), d.nom); },
   'imprimer-doc': async b => lancerImpression(await BD.blob(b.dataset.id)),
-  calendrier: b => { const a = analyserEntretien(ETAT.entretiens.find(x => x.id === b.dataset.id), ETAT); proposerFichier({ titre: 'Rappel de calendrier', texte: 'Ouvre ce fichier pour ajouter l’échéance à ton calendrier, avec une alerte 7 jours avant.', blob: icsEntretien(a), nom: nomSur(a.e.nom) + '.ics' }); },
+  calendrier: b => { const a = analyserEntretien(ETAT.entretiens.find(x => x.id === b.dataset.id), ETAT); proposerCalendrier([a], nomSur(a.e.nom) + '.ics'); },
   'pdf-intervention': async b => {
     const i = ETAT.interventions.find(x => x.id === b.dataset.id), r = await patienter('Création du compte rendu…', () => pdfIntervention(i));
     proposerFichier({ titre: 'Compte rendu prêt', blob: r.blob, nom: r.nom, imprimable: true, extra: { nom: 'Conserver dans les documents', faire: async () => {
@@ -319,7 +332,7 @@ async function recevoirFichiers(input) {
 }
 async function importer(fichier) {
   const s = await patienter('Lecture de la sauvegarde…', () => lireSauvegarde(fichier)), d = s.data;
-  const res = `Sauvegarde du ${new Date(d.creeLe).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })} : ${pluriel(d.interventions.length, 'intervention', 'interventions')}, ${pluriel(d.entretiens.length, 'entretien suivi', 'entretiens suivis')}, ${pluriel(d.docs.length, 'pièce jointe', 'pièces jointes')}.`;
+  const res = `Sauvegarde du ${new Date(d.creeLe).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })} : ${pluriel(d.interventions.length, 'intervention', 'interventions')}, ${pluriel(d.entretiens.length, 'entretien suivi', 'entretiens suivis')}, ${pluriel(d.pleins.length, 'plein', 'pleins')}, ${pluriel(d.docs.length, 'pièce jointe', 'pièces jointes')}.`;
   const rempli = TABLES.some(t => ETAT[t].length);
   const mode = await demander('Importer cette sauvegarde ?', res + (rempli ? '<br><br><b>Fusionner</b> garde tes données actuelles et ajoute ce qui est nouveau ou plus récent. <b>Tout remplacer</b> efface le contenu de cet appareil.' : ''),
     rempli ? [{ nom: 'Fusionner', valeur: 'fusionner', cls: 'principal' }, { nom: 'Tout remplacer', valeur: 'remplacer', cls: 'danger' }] : [{ nom: 'Restaurer', valeur: 'remplacer', cls: 'principal' }]);
@@ -346,9 +359,13 @@ document.addEventListener('submit', e => {
     else if (f.id === 'form-entretien') await enregistrerEntretien(f);
     else if (f.id === 'form-vehicule') await enregistrerVehicule(f);
     else if (f.id === 'form-km') await enregistrerKm(f);
+    else if (f.id === 'form-plein') await enregistrerPlein(f);
     else if (f.id === 'form-exemples') {
-      const l = new FormData(f).getAll('ex').map(n => ({ ...EXEMPLES_ENTRETIENS[n], id: nouvelId(), mode: 'intervalle', confirme: false, notes: '', dernierKm: null, derniereDate: null, echeanceKm: null, echeanceDate: null, alerteKm: 1000, alerteJours: 30 }));
-      fermerFenetre(); if (l.length) { await BD.appliquer({ mettre: { entretiens: l } }); rendre(); message(pluriel(l.length, 'entretien ajouté', 'entretiens ajoutés') + '. Indique maintenant la dernière réalisation de chacun.'); }
+      const d = new FormData(f), usage = d.get('usage'), l = d.getAll('ex').map(n => {
+        const x = ENTRETIENS_NISSAN[n], [km, mois] = x[usage] || x.normal;
+        return { ...(suiviNomme(x.nom) || { id: nouvelId(), nom: x.nom, categorie: x.categorie, mode: 'intervalle', notes: x.note || '', dernierKm: null, derniereDate: null, echeanceKm: null, echeanceDate: null, alerteKm: 1000, alerteJours: 30 }), tousLesKm: km, tousLesMois: mois, confirme: true, source: SOURCE_NISSAN };
+      });
+      fermerFenetre(); if (l.length) { await BD.appliquer({ mettre: { entretiens: l } }); rendre(); message('Valeurs Nissan appliquées. Indique la dernière réalisation des entretiens « à compléter ».'); }
     } else if (f.id === 'form-classer') {
       const d = ETAT.docs.find(x => x.id === f.dataset.id); fermerFenetre();
       await BD.appliquer({ mettre: { docs: [{ ...d, nom: f.nom.value.trim() || d.nom, genre: f.genre.value, interventionId: f.interventionId.value || null }] } }); rendre(); message('Classement enregistré.');
@@ -359,6 +376,7 @@ function saisie(e) {
   const t = e.target;
   if (t.type === 'file') { if (e.type === 'change') executer(() => recevoirFichiers(t)); return; }
   if (t.dataset.filtre) { FILTRES[t.dataset.filtre] = t.value; $('#resultats').innerHTML = resultatsHistorique(); $('#nb-filtres').textContent = nbFiltres() ? ` (${nbFiltres()})` : ''; return; }
+  if (t.closest('#form-plein')) { if (e.type === 'input') calculerPlein(t.form, t.name); return; }
   if (F && t.closest('#form-intervention')) {
     const f = F.champs;
     if (t.dataset.piece) f.pieces[t.dataset.piece][t.dataset.k] = t.value;
@@ -377,13 +395,15 @@ addEventListener('appinstalled', () => { window.invitationInstallation = null; i
 if (BD.canal) BD.canal.onmessage = async () => { await BD.charger(); if (!contenu.querySelector('form') && !fenetre.open) rendre(true); };
 /* Rouverte le lendemain : les échéances sont recalculées. */
 let jourAffiche = aujourdhui();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && jourAffiche !== aujourdhui()) { jourAffiche = aujourdhui(); if (!contenu.querySelector('form')) rendre(true); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && jourAffiche !== aujourdhui()) { jourAffiche = aujourdhui(); if (!contenu.querySelector('form')) rendre(true); } if (!document.hidden && BD.apres) BD.apres(); });
 
 /* ---------- Démarrage ---------- */
 (async () => {
   try { await BD.ouvrir(); await BD.charger(); }
   catch (e) { console.error(e); contenu.innerHTML = '<div class="vide"><h1>Le carnet ne peut pas s’ouvrir</h1><p>Le navigateur refuse l’accès au stockage. Quitte la navigation privée, ferme les autres onglets du carnet, puis recharge la page.</p></div>'; return; }
   dernierHash = location.hash; rendre();
+  BD.apres = () => verifierAlertes().catch(console.warn);
+  BD.apres();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');

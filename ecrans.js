@@ -12,6 +12,8 @@ const TRACES = {
   historique: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".8"/><circle cx="3.5" cy="12" r=".8"/><circle cx="3.5" cy="18" r=".8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   entretiens: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3L16.700 8.300"/><path d="M14.700 6.300a5 5 0 0 1 5-3.300l-2.500 2.500 1.300 1.300L21 4.300a5 5 0 0 1-1.300 7"/>',
+  gasoil: '<path d="M4 21V4h10v17M2.500 21h13M7 8h4M14 12h2.500v5a2 2 0 0 0 4 0V9l-3.500-3.500"/>',
+  cloche: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   documents: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   depenses: '<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>',
@@ -31,7 +33,7 @@ const NOM_STATUT = { ok: 'À jour', bientot: 'Bientôt', retard: 'En retard', in
 const ICONE_STATUT = { ok: 'ok', bientot: 'alerte', retard: 'retard', inconnu: 'horloge', fait: 'ok' };
 const badge = s => `<span class="badge st-${s}">${icone(ICONE_STATUT[s])}${NOM_STATUT[s]}</span>`;
 
-const MENU = [['', 'accueil', 'Accueil'], ['historique', 'historique', 'Historique'], ['intervention/nouvelle', 'plus', 'Ajouter'], ['entretiens', 'entretiens', 'Entretiens'],
+const MENU = [['', 'accueil', 'Accueil'], ['historique', 'historique', 'Historique'], ['intervention/nouvelle', 'plus', 'Ajouter'], ['gasoil', 'gasoil', 'Gasoil'], ['entretiens', 'entretiens', 'Entretiens'],
   ['documents', 'documents', 'Documents'], ['depenses', 'depenses', 'Dépenses'], ['vehicule', 'vehicule', 'Véhicule'], ['sauvegardes', 'sauvegardes', 'Sauvegardes'], ['aide', 'aide', 'Aide']];
 const DANS_PLUS = ['documents', 'depenses', 'vehicule', 'sauvegardes', 'aide', 'plus', 'document'];
 
@@ -62,9 +64,10 @@ function texteReste(a) {
 }
 const texteEcheance = a => [a.echeanceKm != null && fmtKm(a.echeanceKm), a.echeanceDate && 'le ' + fmtDate(a.echeanceDate)].filter(Boolean).join(' ou ');
 
+const prevision = a => { const p = a.statut === 'fait' || a.statut === 'retard' ? null : datePrevue(a); return p && p.estimee ? `<small>À ton rythme : vers ${versDate(p.date).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</small>` : ''; };
 function ligneEntretien(a) {
   return `<a class="ligne ligne-entretien bord-${a.statut}" href="#/entretien/${esc(a.e.id)}"><div><strong>${esc(a.e.nom)}</strong><span class="reste">${texteReste(a)}</span>
-    ${texteEcheance(a) && a.statut !== 'fait' ? `<small>Échéance : ${texteEcheance(a)}</small>` : ''}${!a.e.confirme && a.e.mode !== 'unique' ? '<small class="a-confirmer">Intervalle à confirmer</small>' : ''}</div>${badge(a.statut)}</a>`;
+    ${texteEcheance(a) && a.statut !== 'fait' ? `<small>Échéance : ${texteEcheance(a)}</small>` : ''}${prevision(a)}${a.e.mode === 'unique' ? '' : a.e.source === SOURCE_NISSAN ? '<small>Intervalle Nissan</small>' : !a.e.confirme ? '<small class="a-confirmer">Intervalle à confirmer</small>' : ''}</div>${badge(a.statut)}</a>`;
 }
 function ligneIntervention(i, details = false) {
   const nb = ETAT.docs.filter(d => d.interventionId === i.id).length, p = (i.pieces || []).map(x => x.nom).filter(Boolean);
@@ -89,7 +92,7 @@ function ecranAccueil() {
   const global = retard.length ? 'retard' : bientot.length ? 'bientot' : ok.length ? 'ok' : 'inconnu';
   const phrase = { retard: pluriel(retard.length, 'entretien en retard', 'entretiens en retard'), bientot: pluriel(bientot.length, 'entretien bientôt nécessaire', 'entretiens bientôt nécessaires'), ok: 'Entretien à jour', inconnu: 'Aucune échéance suivie pour l’instant' }[global];
   const jSauv = ETAT.sauvegarde.le ? Math.floor((Date.now() - ETAT.sauvegarde.le) / 86400000) : null;
-  const avecDonnees = ETAT.interventions.length || ETAT.docs.length;
+  const avecDonnees = ETAT.interventions.length || ETAT.pleins.length || ETAT.docs.length;
   const alerteSauv = avecDonnees && ETAT.sauvegarde.modifs > 0 && (jSauv == null || jSauv >= 30);
   return `${bandeauInstallation()}
   <section class="hero"><div class="hero-photo">${v.photoId ? `<img data-photo="${esc(v.photoId)}" alt="Photo de mon ${esc(nomVehicule(v))}">` : DESSIN}
@@ -97,7 +100,7 @@ function ecranAccueil() {
     <div class="hero-infos"><h1>${esc(nomVehicule(v))}</h1><p>${esc([v.annee, v.motorisation].filter(Boolean).join(', '))}</p>${compteur(km)}${btn('km', km == null ? 'Saisir le kilométrage' : 'Mettre à jour le kilométrage', '', 'crayon')}</div></section>
   <a class="etat-global st-${global}" href="#/entretiens">${icone(ICONE_STATUT[global])}<span>${phrase}</span>${icone('droite')}</a>
   ${alerteSauv ? `<div class="alerte"><p><strong>${jSauv == null ? 'Tu n’as encore aucune sauvegarde.' : `Dernière sauvegarde il y a ${jSauv} jours.`}</strong> Tes données ne sont que sur cet appareil.</p>${lienBtn('#/sauvegardes', 'Sauvegarder', 'petit')}</div>` : ''}
-  <dl class="chiffres"><div><dt>Interventions</dt><dd>${milliers(recents.length)}</dd></div><div><dt>Total dépensé</dt><dd>${fmtEuro(bilanDepenses(ETAT).total)}</dd></div><div><dt>Dernière intervention</dt><dd>${recents[0] ? fmtDate(recents[0].date) : 'Aucune'}</dd></div></dl>
+  <dl class="chiffres quatre"><div><dt>Interventions</dt><dd>${milliers(recents.length)}</dd></div><div><dt>Entretien et réparations</dt><dd>${fmtEuro(bilanDepenses(ETAT).total)}</dd></div><div><dt>Gasoil</dt><dd>${fmtEuro(bilanCarburant(ETAT).total)}</dd></div><div><dt>Dernière intervention</dt><dd>${recents[0] ? fmtDate(recents[0].date) : 'Aucune'}</dd></div></dl>
   <div class="colonnes"><div>
     ${prochain ? `<section><h2>Prochain entretien</h2><div class="liste">${ligneEntretien(prochain)}</div></section>` : ''}
     ${retard.length > 1 ? `<section><h2>Aussi en retard</h2><div class="liste">${retard.slice(1).map(ligneEntretien).join('')}</div></section>` : ''}
@@ -221,9 +224,9 @@ function ecranFormulaire(F) {
 function ecranEntretiens() {
   const t = analyserTout(ETAT);
   const groupe = (s, n) => { const l = t.filter(a => a.statut === s); return l.length ? `<section><h2>${n}</h2><div class="liste">${l.map(ligneEntretien).join('')}</div></section>` : ''; };
-  return entete('Entretiens à prévoir') + `<div class="barre">${lienBtn('#/entretien/nouveau', 'Créer un entretien', 'principal', 'plus')}${btn('exemples', 'Ajouter depuis les exemples')}</div>
-  ${t.some(a => !a.e.confirme && a.e.mode !== 'unique') ? '<div class="alerte"><p>Les intervalles marqués « à confirmer » sont de simples valeurs de départ, <strong>pas des préconisations Nissan</strong>. Vérifie-les dans la documentation de ton moteur RD28.</p></div>' : ''}
-  ${t.length ? groupe('retard', 'En retard') + groupe('bientot', 'Bientôt nécessaires') + groupe('ok', 'À jour') + groupe('inconnu', 'À compléter') + groupe('fait', 'Terminés') : vide('Aucun entretien suivi. Pars des exemples (vidange, filtres, courroie…) ou crée le tien.')}`;
+  return entete('Entretiens à prévoir') + `<div class="barre">${lienBtn('#/entretien/nouveau', 'Créer un entretien', 'principal', 'plus')}${btn('exemples', 'Appliquer les valeurs Nissan')}</div>
+  ${t.some(a => !a.e.confirme && a.e.mode !== 'unique') ? '<div class="alerte"><p>Les intervalles marqués « à confirmer » ne viennent pas de Nissan. Touche « Appliquer les valeurs Nissan » pour les remplacer.</p></div>' : ''}
+  ${rappelsEnHaut() ? blocRappels() : ''}${t.length ? groupe('retard', 'En retard') + groupe('bientot', 'Bientôt nécessaires') + groupe('ok', 'À jour') + groupe('inconnu', 'À compléter') + groupe('fait', 'Terminés') : vide('Aucun entretien suivi. Pars des valeurs Nissan (vidange, filtres, courroie…) ou crée le tien.')}${rappelsEnHaut() ? '' : blocRappels()}`;
 }
 function ecranFormEntretien(id) {
   const neuf = id === 'nouveau', e = neuf ? { mode: 'intervalle', categorie: 'vidange' } : ETAT.entretiens.find(x => x.id === id);
@@ -232,7 +235,7 @@ function ecranFormEntretien(id) {
   const liees = neuf ? [] : triRecent(ETAT.interventions.filter(i => (i.entretienIds || []).includes(id)));
   return entete(neuf ? 'Nouvel entretien' : esc(e.nom), '', '#/entretiens') +
   (a ? `<div class="resume bord-${a.statut}">${badge(a.statut)}<p class="reste">${texteReste(a)}</p>${texteEcheance(a) && a.statut !== 'fait' ? `<p>Prochaine échéance : ${texteEcheance(a)}</p>` : ''}${a.dernierKm != null || a.derniereDate ? `<p>Dernière fois : ${[a.dernierKm != null && fmtKm(a.dernierKm), a.derniereDate && 'le ' + fmtDate(a.derniereDate)].filter(Boolean).join(', ')}</p>` : ''}
-    ${a.statut !== 'fait' ? `<div class="barre">${lienBtn(`#/intervention/nouvelle/${esc(id)}`, 'Enregistrer la réalisation', 'principal', 'ok')}${a.echeanceDate ? btn('calendrier', 'Mettre au calendrier', '', 'calendrier', id) : ''}</div>` : ''}</div>` : '') +
+    ${prevision(a)}${e.source === SOURCE_NISSAN ? '<p>Intervalle du manuel d’atelier Nissan 1998, moins de 30 000 km par an.</p>' : ''}${a.statut !== 'fait' ? `<div class="barre">${lienBtn(`#/intervention/nouvelle/${esc(id)}`, 'Enregistrer la réalisation', 'principal', 'ok')}${datePrevue(a) ? btn('calendrier', 'Mettre au calendrier', '', 'calendrier', id) : ''}</div>` : ''}</div>` : '') +
   `<form id="form-entretien" data-id="${neuf ? '' : esc(id)}" novalidate autocomplete="off"><div class="grille">${champ('nom', 'Nom', e.nom, 'required')}<label class="champ">Catégorie<select name="categorie">${CATEGORIES.map(c => `<option value="${c.id}"${c.id === e.categorie ? ' selected' : ''}>${c.nom}</option>`).join('')}</select></label>
     <fieldset class="champ choix large"><legend>Échéance</legend><label><input type="radio" name="mode" value="intervalle"${e.mode !== 'unique' ? ' checked' : ''}><span>Se répète</span></label><label><input type="radio" name="mode" value="unique"${e.mode === 'unique' ? ' checked' : ''}><span>Une seule fois</span></label></fieldset></div>
     <div class="si-intervalle grille">${champ('tousLesKm', 'Tous les (km)', n(e.tousLesKm), 'inputmode="numeric"')}${champ('tousLesMois', 'Tous les (mois)', n(e.tousLesMois), 'inputmode="numeric"', 'Remplis les km, les mois ou les deux : la première limite atteinte compte.')}
@@ -264,11 +267,13 @@ function ecranDocument(id) {
 /* ---------- Dépenses ---------- */
 function ecranDepenses() {
   const b = bilanDepenses(ETAT);
-  if (!ETAT.interventions.length) return entete('Dépenses') + vide('Les dépenses se calculent à partir de tes interventions.', lienBtn('#/intervention/nouvelle', 'Ajouter une intervention', 'principal', 'plus'));
+  if (!ETAT.interventions.length) return entete('Dépenses') + vide('Les dépenses se calculent à partir de tes interventions.', lienBtn('#/intervention/nouvelle', 'Ajouter une intervention', 'principal', 'plus')) + (ETAT.pleins.length ? `<p class="note"><a href="#/gasoil">Voir mes dépenses de gasoil : ${fmtEuro(bilanCarburant(ETAT).total)}</a></p>` : '');
   const ans = Object.keys(b.annees).map(Number), annees = []; for (let a = Math.min(...ans); a <= Math.max(...ans); a++) annees.push(a);
   const maxA = Math.max(...Object.values(b.annees), 1), cats = Object.entries(b.categories).filter(c => c[1]).sort((x, y) => y[1] - x[1]), maxC = Math.max(...cats.map(c => c[1]), 1);
   const partage = (t, x) => { const s = x.reduce((n, y) => n + Math.max(0, y[1]), 0) || 1; return `<section><h2>${t}</h2><div class="empile" aria-hidden="true">${x.map(([n, v, c]) => v > 0 ? `<span class="s${c}" style="flex:${v / s}" title="${n} : ${fmtEuro(v)}"></span>` : '').join('')}</div><dl class="legende">${x.map(([n, v, c]) => `<div><dt><i class="s${c}"></i>${n}</dt><dd>${fmtEuro(v)}</dd></div>`).join('')}</dl></section>`; };
+  const g = bilanCarburant(ETAT);
   return entete('Dépenses') + `<p class="grand-total">${fmtEuro(b.total)}<span>dépensés en ${pluriel(ETAT.interventions.length, 'intervention', 'interventions')}</span></p>
+  ${g.total ? `<dl class="fiche couts avec-gasoil"><div><dt>Entretien et réparations</dt><dd>${fmtEuro(b.total)}</dd></div><div><dt><a href="#/gasoil">Gasoil</a></dt><dd>${fmtEuro(g.total)}</dd></div><div class="total"><dt>Tout compris</dt><dd>${fmtEuro(b.total + g.total)}</dd></div></dl>` : ''}
   <section><h2>Par année</h2><div class="colonnes-an" tabindex="0" role="group" aria-label="Dépenses par année">${annees.map(a => `<div class="an" title="${a} : ${fmtEuro(b.annees[a] || 0)}"><span class="val">${b.annees[a] ? milliers(Math.round(b.annees[a])) + '\u00a0€' : '0\u00a0€'}</span><span class="col" style="height:${Math.max(0, (b.annees[a] || 0) / maxA * 150)}px"></span><span>${a}</span></div>`).join('')}</div></section>
   <div class="colonnes">${partage('Pièces et main-d’œuvre', [['Pièces', b.pieces, 1], ['Main-d’œuvre', b.mainOeuvre, 2], ...(b.autre ? [[b.autre < 0 ? 'Remises' : 'Autres ou non détaillé', b.autre, 3]] : [])])}${partage('Entretiens et réparations', [['Entretiens', b.entretien, 1], ['Réparations', b.reparation, 2]])}</div>
   <section><h2>Par catégorie</h2><div class="barres">${cats.length ? cats.map(([c, v]) => `<div title="${esc(nomCategorie(c))} : ${fmtEuro(v)}"><span>${esc(nomCategorie(c))}</span><b>${fmtEuro(v)}</b><i style="width:${Math.max(0, v / maxC * 100)}%"></i></div>`).join('') : '<p class="note">Aucun montant saisi.</p>'}</div></section>`;
@@ -278,14 +283,14 @@ function ecranDepenses() {
 function ecranVehicule() {
   const v = ETAT.vehicule, r = [...ETAT.km].sort((a, b) => b.date.localeCompare(a.date) || b.km - a.km);
   return entete('Fiche du véhicule') + `<form id="form-vehicule" novalidate autocomplete="off"><div class="grille">${champ('marque', 'Marque', v.marque)}${champ('modele', 'Modèle', v.modele)}${champ('annee', 'Année', v.annee, 'inputmode="numeric"')}${champ('motorisation', 'Motorisation', v.motorisation)}${champ('carburant', 'Carburant', v.carburant)}${champ('immatriculation', 'Immatriculation', v.immatriculation, 'autocapitalize="characters" spellcheck="false"')}${champ('vin', 'Numéro VIN', v.vin, 'maxlength="17" autocapitalize="characters" spellcheck="false"', '17 caractères, case E de la carte grise.')}${zone('infos', 'Informations complémentaires', v.infos, 'placeholder="Pneus, rehausse, équipements…"')}</div><div class="barre"><button class="btn principal" type="submit">${icone('ok')}Enregistrer la fiche</button></div></form>
-  <section><h2>Kilométrage</h2><p class="km-texte">${fmtKm(kmActuel(ETAT))}</p>${btn('km', 'Ajouter un relevé', '', 'plus')}${r.length ? `<div class="liste releves">${r.map(x => `<div class="ligne"><div><strong>${fmtKm(x.km)}</strong><span>${fmtDate(x.date)}</span></div><button type="button" class="btn-icone" data-action="supprimer-km" data-id="${esc(x.id)}" aria-label="Supprimer le relevé du ${fmtDate(x.date)}">${icone('corbeille')}</button></div>`).join('')}</div>` : ''}<p class="note">Le kilométrage de chaque intervention est pris en compte automatiquement.</p></section>`;
+  <section><h2>Kilométrage</h2><p class="km-texte">${fmtKm(kmActuel(ETAT))}</p>${btn('km', 'Ajouter un relevé', '', 'plus')}${r.length ? `<div class="liste releves">${r.map(x => `<div class="ligne"><div><strong>${fmtKm(x.km)}</strong><span>${fmtDate(x.date)}</span></div><button type="button" class="btn-icone" data-action="supprimer-km" data-id="${esc(x.id)}" aria-label="Supprimer le relevé du ${fmtDate(x.date)}">${icone('corbeille')}</button></div>`).join('')}</div>` : ''}<p class="note">Le kilométrage de chaque intervention et de chaque plein est pris en compte automatiquement.</p></section>`;
 }
 
 /* ---------- Sauvegardes, aide, plus ---------- */
 function ecranSauvegardes() {
   const s = ETAT.sauvegarde;
   return entete('Sauvegardes') + `<div class="alerte"><p><strong>Tes données restent sur cet appareil.</strong> Ton téléphone et ton ordinateur ne se synchronisent pas tout seuls. Pour passer de l’un à l’autre, crée une sauvegarde ici, envoie-la sur l’autre appareil (iCloud Drive, AirDrop, e-mail, clé USB) puis importe-la.</p></div>
-  <section><h2>Sauvegarder</h2><p>${s.le ? `Dernière sauvegarde : ${new Date(s.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}.` : 'Aucune sauvegarde pour l’instant.'} ${s.modifs ? 'Des changements ne sont pas encore sauvegardés.' : s.le ? 'Tout est sauvegardé.' : ''}</p><p class="note">Un seul fichier contient les interventions, les échéances, les factures, les photos et les PDF.</p>${btn('sauvegarder', 'Créer une sauvegarde complète', 'principal', 'sauvegardes')}</section>
+  <section><h2>Sauvegarder</h2><p>${s.le ? `Dernière sauvegarde : ${new Date(s.le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}.` : 'Aucune sauvegarde pour l’instant.'} ${s.modifs ? 'Des changements ne sont pas encore sauvegardés.' : s.le ? 'Tout est sauvegardé.' : ''}</p><p class="note">Un seul fichier contient les interventions, les pleins, les échéances, les factures, les photos et les PDF.</p>${btn('sauvegarder', 'Créer une sauvegarde complète', 'principal', 'sauvegardes')}</section>
   <section><h2>Restaurer ou transférer</h2><p>Choisis un fichier <b>.patrol</b>. Tu verras son contenu avant de confirmer.</p><label class="btn">${icone('documents')}Importer une sauvegarde<input type="file" data-fichier="sauvegarde"></label></section>
   <section><h2>Stockage de cet appareil</h2><p id="stockage" class="note">Calcul…</p></section>
   <section><h2>Tableau de l’historique</h2><p class="note">Un tableau à ouvrir dans Excel ou Numbers. Il ne remplace pas la sauvegarde.</p>${btn('csv', 'Exporter en CSV')}</section><p class="note">Version ${VERSION_APP}</p>`;

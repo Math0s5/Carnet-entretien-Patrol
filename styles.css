@@ -133,3 +133,12 @@ main:has(.collante) ~ #messages { bottom: calc(150px + var(--bas)); }
 #impression { display: none; }
 @page { margin: 0; }
 @media print { body { display: block; background: #fff; } body > *:not(#impression) { display: none !important; } #impression { display: block; } .page-impression { width: 100%; height: 100vh; break-after: page; display: grid; place-items: center; overflow: hidden; } .page-impression:last-child { break-after: auto; } .page-impression img { max-width: 100%; max-height: 100%; } }
+
+/* Gasoil et rappels */
+.lien-menu { min-width: 0; } .total-an { float: right; color: var(--doux); font-weight: 500; font-size: 1.15rem; } .conso { color: var(--texte) !important; font-weight: 600; } .pleins h2 { margin-top: 1.5rem; }
+.chiffres.quatre div:last-child { grid-column: auto; display: block; } .chiffres dd { white-space: nowrap; } .mois { gap: .6rem; } .mois .an { min-width: 46px; } .mois .an > span:last-child { width: calc(100% + .6rem); } .avec-gasoil { margin-top: 1.5rem; }
+.rappels { background: var(--panneau); border-radius: 8px; padding: 1.1rem; } .rappels p { display: flex; gap: .6rem; } .rappels p .icone { color: var(--st-ok); } .rappels > :last-child { margin: 0; }
+#form-exemples:has([value=intensif]:checked) .v-normal, #form-exemples:not(:has([value=intensif]:checked)) .v-intensif { display: none; }
+.coches label { padding: .35rem 0; } #form-exemples .coches small:first-of-type, #form-exemples .v-intensif { color: var(--texte); }
+@media (max-width: 899px) { .lien-menu { font-size: .72rem; } } @media (max-width: 350px) { .lien-menu { font-size: .64rem; } }
+@media (min-width: 620px) { .chiffres.quatre { grid-template-columns: repeat(4, 1fr); } }

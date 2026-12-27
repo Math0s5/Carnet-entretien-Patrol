@@ -3,11 +3,12 @@
    Le fichier .patrol est une archive ZIP standard (renommable en .zip) :
      donnees.json     toutes les données
      historique.csv   l'historique lisible dans Excel
+     gasoil.csv       les pleins
      fichiers/...     factures, photos et PDF d'origine
    ============================================================ */
 'use strict';
 
-const FORMAT_SAUVEGARDE = 1;
+const FORMAT_SAUVEGARDE = 2   /* 2 : ajout des pleins de gasoil. Les sauvegardes du format 1 restent lisibles. */;
 const TABLE_CRC = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
@@ -83,12 +84,12 @@ async function ouvrirZip(fichier) {
 }
 
 /* ---------- Export ---------- */
+const celluleCsv = v => {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s;   // évite qu'Excel l'interprète comme une formule
+  return '"' + s.replace(/"/g, '""') + '"';
+};
 function csvHistorique(etat) {
-  const q = v => {
-    let s = String(v == null ? '' : v);
-    if (/^[=+\-@]/.test(s) && !/^-?[\d,]+$/.test(s)) s = "'" + s;   // évite qu'Excel l'interprète comme une formule
-    return '"' + s.replace(/"/g, '""') + '"';
-  };
   const lignes = [['Date', 'Kilométrage', 'Catégorie', 'Nature', 'Intervention', 'Description', 'Pièces', 'Coût pièces', 'Main-d’œuvre', 'Total', 'Réalisé par', 'Commentaires']];
   for (const i of triRecent(etat.interventions)) {
     const c = couts(i);
@@ -96,7 +97,7 @@ function csvHistorique(etat) {
       (i.pieces || []).map(p => [p.nom, p.marque, p.reference && 'réf. ' + p.reference, 'x' + fmtNombre(p.quantite == null ? 1 : p.quantite) + (p.unite ? ' ' + p.unite : '')].filter(Boolean).join(' ')).join(' | '),
       fmtNombre(c.pieces), fmtNombre(c.mainOeuvre), fmtNombre(c.total), i.garage, i.commentaires]);
   }
-  return '\ufeff' + lignes.map(l => l.map(q).join(';')).join('\r\n');
+  return '\ufeff' + lignes.map(l => l.map(celluleCsv).join(';')).join('\r\n');
 }
 const nomSur = s => String(s || 'fichier').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]+/g, '_').slice(-80);
 
@@ -116,6 +117,7 @@ async function creerSauvegarde(progression = () => {}) {
   }
   const { sauvegarde, ...etat } = ETAT;
   zip.ajouter('historique.csv', txt.encode(csvHistorique(ETAT)));
+  zip.ajouter('gasoil.csv', txt.encode('\ufeff' + [['Date', 'Kilométrage', 'Litres', 'Total', 'Plein complet', 'Station'], ...triPleins(ETAT.pleins).map(p => [fmtDate(p.date), p.km, fmtNombre(p.litres), fmtNombre(p.total), p.complet ? 'oui' : 'non', p.station])].map(l => l.map(celluleCsv).join(';')).join('\r\n')));
   zip.ajouter('donnees.json', txt.encode(JSON.stringify({
     application: 'carnet-patrol', format: FORMAT_SAUVEGARDE, version: VERSION_APP, creeLe: Date.now(), ...etat, docs
   }, null, 1)));
@@ -133,7 +135,9 @@ async function lireSauvegarde(fichier) {
   catch (e) { throw e instanceof SyntaxError ? new Error('Les données de cette sauvegarde sont illisibles.') : e; }
   if (data.application !== 'carnet-patrol') throw new Error('Cette sauvegarde vient d’une autre application.');
   if (data.format > FORMAT_SAUVEGARDE) throw new Error('Cette sauvegarde vient d’une version plus récente. Mets d’abord l’application à jour.');
+  if (data.format === 1 && !data.pleins) data.pleins = [];
   for (const t of [...TABLES, 'supprimes']) if (!Array.isArray(data[t]) || data[t].some(x => !x || typeof x.id !== 'string')) throw new Error('Les données de cette sauvegarde sont incomplètes.');
+  if (data.pleins.some(p => !/^\d{4}-\d\d-\d\d$/.test(p.date) || !(p.litres > 0) || typeof p.total !== 'number')) throw new Error('Un plein de gasoil de cette sauvegarde est illisible.');
   if (data.interventions.some(i => !/^\d{4}-\d\d-\d\d$/.test(i.date) || typeof i.km !== 'number')) throw new Error('Une intervention de cette sauvegarde est illisible.');
   const racine = nomJson.slice(0, -'donnees.json'.length);
   return { data, zip, octets: d => zip.octets(racine + d.chemin) };

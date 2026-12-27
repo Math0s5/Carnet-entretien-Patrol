@@ -3,7 +3,7 @@
    ============================================================ */
 'use strict';
 
-const VERSION_APP = '1.0.0';
+const VERSION_APP = '1.1.0';
 
 const CATEGORIES = [
   { id: 'vidange', nom: 'Vidange moteur', nature: 'entretien' },
@@ -35,21 +35,28 @@ const TYPES_DOC = [
   { id: 'compte-rendu', nom: 'Compte rendu PDF' }
 ];
 
-/* Valeurs de départ MODIFIABLES. Ce ne sont PAS des préconisations constructeur. */
-const EXEMPLES_ENTRETIENS = [
-  { nom: 'Vidange moteur', categorie: 'vidange', tousLesKm: 10000, tousLesMois: 12 },
-  { nom: 'Filtre à huile', categorie: 'filtres', tousLesKm: 10000, tousLesMois: 12 },
-  { nom: 'Filtre à air', categorie: 'filtres', tousLesKm: 20000, tousLesMois: 24 },
-  { nom: 'Filtre à carburant', categorie: 'filtres', tousLesKm: 20000, tousLesMois: 24 },
-  { nom: 'Huile de boîte', categorie: 'boite', tousLesKm: 40000, tousLesMois: 48 },
-  { nom: 'Huile de boîte de transfert', categorie: 'transmission', tousLesKm: 40000, tousLesMois: 48 },
-  { nom: 'Huiles de ponts', categorie: 'ponts', tousLesKm: 40000, tousLesMois: 48 },
-  { nom: 'Liquide de refroidissement', categorie: 'refroidissement', tousLesKm: 40000, tousLesMois: 36 },
-  { nom: 'Liquide de frein', categorie: 'freinage', tousLesKm: 40000, tousLesMois: 24 },
-  { nom: 'Courroie de distribution', categorie: 'distribution', tousLesKm: 80000, tousLesMois: 60 },
-  { nom: 'Contrôle des freins', categorie: 'freinage', tousLesKm: 10000, tousLesMois: 12 },
-  { nom: 'Contrôle des suspensions', categorie: 'suspension', tousLesKm: 10000, tousLesMois: 12 },
-  { nom: 'Pneumatiques', categorie: 'pneumatiques', tousLesKm: 10000, tousLesMois: 12 }
+/* Valeurs Nissan : manuel d'atelier Patrol GR Y61 1998 (SM8E-0Y61E0E), section MA, pages MA-4 à MA-8,
+   colonne « moins de 30 000 km par an ». [km, mois], null = Nissan ne donne pas de durée.
+   « intensif » = conditions sévères : poussière, petits trajets, remorque, boue, eau… */
+const SOURCE_NISSAN = 'nissan-1998';
+const ENTRETIENS_NISSAN = [
+  { nom: 'Vidange moteur', categorie: 'vidange', normal: [10000, 6], intensif: [5000, 3] },
+  { nom: 'Filtre à huile', categorie: 'filtres', normal: [10000, 6], intensif: [5000, 3] },
+  { nom: 'Filtre à air', categorie: 'filtres', normal: [40000, 24], intensif: [30000, 18] },
+  { nom: 'Filtre à carburant', categorie: 'filtres', normal: [40000, 24], intensif: [20000, 12] },
+  { nom: 'Courroie de distribution', categorie: 'distribution', normal: [80000, null], note: 'Courroies d’arbre à cames et de pompe à injection. Nissan ne fixe pas de durée.' },
+  { nom: 'Jeu aux soupapes', categorie: 'moteur', normal: [20000, 12], note: 'Réglage.' },
+  { nom: 'Courroies d’accessoires', categorie: 'moteur', normal: [10000, 6], note: 'Contrôle, remplacement si besoin.' },
+  { nom: 'Liquide de refroidissement', categorie: 'refroidissement', normal: [60000, 36], note: 'Le tout premier remplacement était prévu à 80 000 km ou 48 mois.' },
+  { nom: 'Liquide de frein', categorie: 'freinage', normal: [40000, 24], intensif: [20000, 12] },
+  { nom: 'Contrôle des freins', categorie: 'freinage', normal: [20000, 12], intensif: [10000, 6] },
+  { nom: 'Huile de boîte', categorie: 'boite', normal: [80000, null], note: 'Boîte manuelle. Nissan ne fixe pas de durée.' },
+  { nom: 'Huile de boîte de transfert', categorie: 'transmission', normal: [60000, 36] },
+  { nom: 'Huiles de ponts', categorie: 'ponts', normal: [60000, 36], intensif: [30000, 18], note: 'Nissan donne cet intervalle pour le pont autobloquant ou à blocage.' },
+  { nom: 'Graissage des arbres de transmission', categorie: 'transmission', normal: [20000, 12], intensif: [10000, 6] },
+  { nom: 'Graisse des roulements avant', categorie: 'suspension', normal: [40000, 24], note: 'Remplacement de la graisse.' },
+  { nom: 'Contrôle des suspensions', categorie: 'suspension', normal: [20000, 12], intensif: [10000, 6], note: 'Direction, essieux, suspension et échappement.' },
+  { nom: 'Pneumatiques', categorie: 'pneumatiques', normal: [20000, 12], note: 'Géométrie, permutation et équilibrage si besoin.' }
 ];
 
 const VEHICULE_DEFAUT = {
@@ -114,7 +121,8 @@ function couts(i) {
 /* Tous les points kilométriques connus, du plus ancien au plus récent. */
 function pointsKm(etat, sauf) {
   return [...etat.km.map(r => ({ id: r.id, date: r.date, km: r.km, source: 'releve' })),
-    ...etat.interventions.map(i => ({ id: i.id, date: i.date, km: i.km, source: 'intervention', titre: i.titre }))]
+    ...etat.interventions.map(i => ({ id: i.id, date: i.date, km: i.km, source: 'intervention' })),
+    ...etat.pleins.map(p => ({ id: p.id, date: p.date, km: p.km, source: 'plein' }))]
     .filter(p => p.id !== sauf && p.km != null)
     .sort((a, b) => a.date.localeCompare(b.date) || a.km - b.km);
 }
@@ -179,20 +187,22 @@ const triRecent = l => [...l].sort((a, b) => b.date.localeCompare(a.date) || b.k
 
 /* ---------- Base de données ---------- */
 const BASE = 'carnet-patrol';
-const TABLES = ['km', 'interventions', 'entretiens', 'docs'];   // enregistrements
-const ETAT = { vehicule: { ...VEHICULE_DEFAUT }, sauvegarde: {}, km: [], interventions: [], entretiens: [], docs: [], supprimes: [] };
+const TABLES = ['km', 'interventions', 'entretiens', 'docs', 'pleins'];   // enregistrements
+const ETAT = { vehicule: { ...VEHICULE_DEFAUT }, sauvegarde: {}, km: [], interventions: [], entretiens: [], docs: [], pleins: [], supprimes: [] };
 
 const BD = {
   db: null,
   ouvrir() {
     return new Promise((ok, ko) => {
-      const r = indexedDB.open(BASE, 1);
+      const r = indexedDB.open(BASE, 2);
       r.onupgradeneeded = () => {
         const db = r.result;
-        db.createObjectStore('kv', { keyPath: 'cle' });
-        for (const t of TABLES) db.createObjectStore(t, { keyPath: 'id' });
-        db.createObjectStore('fichiers', { keyPath: 'id' });   // contenu binaire
-        db.createObjectStore('supprimes', { keyPath: 'id' });  // trace des suppressions (pour la fusion)
+        /* On ajoute seulement ce qui manque : les données existantes ne sont jamais touchées. */
+        const creer = (n, cle) => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: cle }); };
+        creer('kv', 'cle');
+        for (const t of TABLES) creer(t, 'id');
+        creer('fichiers', 'id');    // contenu binaire
+        creer('supprimes', 'id');   // trace des suppressions (pour la fusion)
       };
       r.onsuccess = () => {
         BD.db = r.result;
@@ -201,6 +211,7 @@ const BD = {
         ok();
       };
       r.onerror = () => ko(r.error);
+      r.onblocked = () => ko(new Error('Le carnet est ouvert ailleurs. Ferme les autres onglets.'));
     });
   },
   /* Écriture tout-ou-rien : la promesse n'aboutit que lorsque tout est écrit sur le disque. */
@@ -252,6 +263,7 @@ const BD = {
     });
     await BD.charger();
     BD.prevenir();
+    if (BD.apres) BD.apres();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
   async noterSauvegarde() {
